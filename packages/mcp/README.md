@@ -38,6 +38,10 @@ export default { fetch: (request: Request) => handleMcpRequest(request) };
 // Bun :  Bun.serve({ fetch: handleMcpRequest })
 ```
 
-`handleMcpRequest(request, { onToolCall(name) {} })` prévient à chaque appel d'outil, par exemple pour compter les usages. Les paramètres sont validés par des schémas JSON générés depuis les types de [`@calculsalairebrutnet/core`](https://www.npmjs.com/package/@calculsalairebrutnet/core).
+`handleMcpRequest(request, { onToolCall(name) {} })` prévient à chaque appel d'outil, par exemple pour compter les usages.
+
+## Contrat des outils
+
+Chaque outil annonce un `inputSchema` et un `outputSchema` (JSON Schema), générés depuis [`src/contract.ts`](https://github.com/pwnera/simulateurs-fr/blob/main/packages/mcp/src/contract.ts) : chaque champ y est décrit, avec son unité, ses bornes et sa valeur par défaut. Un paramètre inconnu ou hors bornes est refusé. Le résultat (`structuredContent`) ne contient que les champs du contrat et `source`, la page du simulateur à citer : ni paramètres internes des formules du [moteur](https://www.npmjs.com/package/@calculsalairebrutnet/core), ni données de graphique, ni alias de compatibilité.
 
 Code et tests : [github.com/pwnera/simulateurs-fr](https://github.com/pwnera/simulateurs-fr). Licence MIT.

@@ -25,6 +25,8 @@ jobs:
         run: echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | node packages/mcp/dist/cli.js | grep -q salaire_brut_en_net
       - name: Fixtures à jour
         run: node packages/core/scripts/gen-fixtures.mjs && git diff --exit-code fixtures
+      - name: Schémas MCP à jour
+        run: git diff --exit-code packages/mcp/src/schemas.generated.ts
       - name: Pas de tiret cadratin
         run: "! git grep -nI $'\\xe2\\x80\\x94' -- . ':!package-lock.json'"
 

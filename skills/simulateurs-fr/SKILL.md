@@ -35,7 +35,7 @@ Les outils du serveur MCP `simulateurs-fr` (`https://www.calculsalairebrutnet.fr
 | Solde de tout compte | `solde_tout_compte` | salaire brut, jours travaillés dans le mois, congés non pris |
 | Comparer deux offres | `compare_offres` | salaire, primes et avantages de chaque offre |
 | Freelance : du TJM au net | `freelance_tjm_ca_net` | statut (micro, EURL, SASU, portage...), TJM et jours, ou chiffre d'affaires |
-| Auto-entrepreneur | `auto_entrepreneur` | activité (services, vente, libéral), chiffre d'affaires |
+| Auto-entrepreneur | `auto_entrepreneur` | activité (services, vente, libéral), chiffre d'affaires annuel |
 | Portage salarial | `portage_salarial` | TJM et jours, ou chiffre d'affaires, frais de gestion |
 | Quel statut choisir | `comparatif_statuts` | revenu mensuel souhaité, charges |
 | Seuils de la micro-entreprise | `seuils_micro_entreprise` | activité, chiffre d'affaires annuel |

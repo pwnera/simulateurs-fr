@@ -4,8 +4,8 @@
  * N'utilise que Request/Response, donc tourne sur Cloudflare Workers, Deno, Bun et Node 18+.
  */
 import { Validator } from "@cfworker/json-schema";
-import { SCHEMAS } from "./schemas.generated.js";
-import { SITE_URL, TOOLS, type ToolName } from "./tools.js";
+import { INPUT_SCHEMAS, OUTPUT_SCHEMAS } from "./schemas.generated.js";
+import { SITE_URL, TOOLS, type ToolDefinition, type ToolName } from "./tools.js";
 
 export const SERVER_VERSION = "1.1.0"; // x-release-please-version
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -17,13 +17,14 @@ const INSTRUCTIONS =
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Accept, Mcp-Protocol-Version, Mcp-Session-Id",
+  // Sans état : le serveur n'attribue jamais de Mcp-Session-Id, le client n'a donc pas à en envoyer.
+  "Access-Control-Allow-Headers": "Content-Type, Accept, Mcp-Protocol-Version",
 };
 
 const validators = new Map<string, Validator>();
 function validatorFor(name: ToolName): Validator {
   let v = validators.get(name);
-  if (!v) validators.set(name, (v = new Validator(SCHEMAS[name] as never)));
+  if (!v) validators.set(name, (v = new Validator(INPUT_SCHEMAS[name] as never)));
   return v;
 }
 
@@ -31,7 +32,8 @@ export const toolList = (Object.keys(TOOLS) as ToolName[]).map((name) => ({
   name,
   title: TOOLS[name].title,
   description: TOOLS[name].description,
-  inputSchema: SCHEMAS[name],
+  inputSchema: INPUT_SCHEMAS[name],
+  outputSchema: OUTPUT_SCHEMAS[name],
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
 }));
 
@@ -53,19 +55,21 @@ function callTool(params: Record<string, unknown> | undefined, opts: McpOptions)
   const args = (params?.arguments ?? {}) as Record<string, unknown>;
   opts.onToolCall?.(name);
   const check = validatorFor(name).validate(args);
-  if (!check.valid) {
-    const detail = check.errors.map((e) => `${e.instanceLocation} ${e.error}`).join(" ; ");
-    return { result: { content: [{ type: "text", text: `Paramètres invalides : ${detail}` }], isError: true } };
-  }
-  const tool = TOOLS[name];
-  const source = SITE_URL + tool.page;
+  const tool = TOOLS[name] as unknown as ToolDefinition<ToolName>;
+  const probleme = check.valid
+    ? tool.check?.(args as never)
+    : check.errors.map((e) => `${e.instanceLocation} ${e.error}`).join(" ; ");
+  if (probleme) return toolError(`Paramètres invalides : ${probleme}`);
   try {
-    const structured = { ...(tool.run as (i: unknown) => object)(args), source };
+    const structured = { ...tool.run(args as never), source: SITE_URL + tool.page };
     return { result: { content: [{ type: "text", text: JSON.stringify(structured) }], structuredContent: structured } };
-  } catch (e) {
-    return { result: { content: [{ type: "text", text: `Erreur de calcul : ${(e as Error).message}` }], isError: true } };
+  } catch {
+    // Le message d'une exception du moteur ne regarde pas le client.
+    return toolError("Erreur de calcul : vérifiez les paramètres ou utilisez la page du simulateur.");
   }
 }
+
+const toolError = (text: string) => ({ result: { content: [{ type: "text", text }], isError: true } });
 
 function dispatch(msg: JsonRpcMessage, opts: McpOptions): { result?: unknown; error?: { code: number; message: string } } {
   switch (msg.method) {
@@ -103,8 +107,13 @@ export const PARSE_ERROR = { jsonrpc: "2.0", id: null, error: { code: -32700, me
 export function handleMcpMessage(body: unknown, opts: McpOptions = {}): unknown {
   const messages = (Array.isArray(body) ? body : [body]) as JsonRpcMessage[];
   const replies = messages
-    .filter((m) => m && typeof m === "object" && m.id !== undefined && m.id !== null && typeof m.method === "string")
-    .map((m) => ({ jsonrpc: "2.0", id: m.id, ...dispatch(m, opts) }));
+    // Notifications (sans id) et réponses du client (result ou error) n'appellent pas de réponse.
+    .filter((m) => m && typeof m === "object" && m.id !== undefined && m.id !== null && !("result" in m) && !("error" in m))
+    .map((m) => ({
+      jsonrpc: "2.0",
+      id: m.id,
+      ...(typeof m.method === "string" ? dispatch(m, opts) : { error: { code: -32600, message: "Requête invalide : method manquant" } }),
+    }));
   if (replies.length === 0) return null;
   return Array.isArray(body) ? replies : replies[0];
 }
